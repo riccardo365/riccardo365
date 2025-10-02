@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Studio di Generazione AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/heroicons@2.1.3/24/outline/index.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827;
+            color: #d1d5db;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        canvas { cursor: default; }
+        .overlay-movable { cursor: grab; }
+        .overlay-movable.grabbing { cursor: grabbing; }
+
+        .loader {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: conic-gradient(from 180deg at 50% 50%, #a5b4fc 0%, #4f46e5 50%, #312e81 100%);
+            animation: spin 1s linear infinite;
+            -webkit-mask: radial-gradient(farthest-side, #0000 calc(100% - 3px), #000 0);
+            mask: radial-gradient(farthest-side, #0000 calc(100% - 3px), #000 0);
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        .btn {
+            display: flex; align-items: center; justify-content: center;
+            gap: 0.5rem; border-radius: 0.5rem; font-weight: 600;
+            padding: 0.75rem 1rem; transition: all 0.2s ease-in-out;
+            border: 1px solid transparent;
+        }
+        .btn {
+            box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.2), 0 2px 4px -2px rgb(0 0 0 / 0.2);
+        }
+        .btn:active {
+            transform: translateY(0px);
+            box-shadow: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
+        }
+
+        .btn-primary { background-color: #4338ca; color: #e5e7eb; }
+        .btn-primary:hover { background-color: #3730a3; }
+
+        .prompt-input {
+            background-color: #1f2937; color: #f3f4f6;
+            border: 1px solid #4b5563; border-radius: 0.5rem;
+            padding: 0.75rem 1rem; width: 100%;
+            transition: all 0.2s ease-in-out;
+        }
+        .prompt-input::placeholder { color: #6b7280; }
+        .prompt-input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.5); }
+
+        #logo-controls {
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            max-height: 0; opacity: 0; overflow: hidden;
+        }
+        #logo-controls.visible {
+            max-height: 500px; opacity: 1;
+            padding-top: 1rem; margin-top: 1rem;
+            border-top: 1px solid #374151;
+        }
+
+        .file-input-label {
+            display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.6rem 1rem;
+            border: 1px dashed #4b5563; border-radius: 0.5rem; background-color: #1f2937;
+            color: #9ca3af; cursor: pointer; transition: all 0.2s ease-in-out;
+        }
+        .file-input-label:hover { background-color: #374151; border-color: #6366f1; color: #a5b4fc; }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            background: #4b5563;
+            border-radius: 2px;
+            outline: none;
+            transition: background 0.3s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: #a5b4fc;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid #4338ca;
+            transition: transform 0.2s ease-in-out;
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            background: #a5b4fc;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid #4338ca;
+        }
+
+        input[type="range"]:hover::-webkit-slider-thumb {
+            transform: scale(1.1);
+        }
+
+    </style>
+</head>
+<body class="flex flex-col lg:flex-row h-screen">
+
+    <!-- Pannello di Controllo -->
+    <div class="w-full lg:w-96 bg-gray-800 p-6 space-y-6 overflow-y-auto border-r border-gray-700">
+        <div class="text-center">
+            <h1 class="text-2xl font-bold text-indigo-400">Studio di Generazione AI</h1>
+            <p class="text-gray-400 mt-1">Crea il tuo prodotto con l'AI</p>
+        </div>
+
+        <div class="space-y-4">
+            <!-- 1. Descrivi Prodotto -->
+            <div>
+                <label for="product-prompt" class="block text-sm font-medium text-gray-300 mb-2">1. Descrivi il Prodotto</label>
+                <input type="text" id="product-prompt" class="prompt-input" placeholder="Es. tazza bianca, maglietta nera...">
+                <button id="generate-btn" class="btn btn-primary w-full mt-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.898 20.572L16.5 21.75l-.398-1.178a3.375 3.375 0 00-2.455-2.456L12.75 18l1.178-.398a3.375 3.375 0 002.455-2.456L16.5 14.25l.398 1.178a3.375 3.375 0 002.455 2.456L20.25 18l-1.178.398a3.375 3.375 0 00-2.455 2.456z" />
+                    </svg>
+                    <span id="generate-btn-text">Genera Prodotto</span>
+                    <div id="loader" class="loader hidden"></div>
+                </button>
+            </div>
+
+            <!-- 2. Aggiungi Immagine -->
+            <div>
+                <label class="block text-sm font-medium text-gray-300 mb-2">2. Aggiungi un'Immagine</label>
+                <label class="file-input-label w-full">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                    </svg>
+                    <span>Carica file</span>
+                    <input type="file" id="logo-upload" accept="image/png, image/jpeg" class="hidden">
+                </label>
+            </div>
+
+            <!-- 3. Controlli Immagine Selezionata -->
+            <div id="logo-controls" class="space-y-4">
+                <h3 class="text-sm font-medium text-gray-300">3. Modifica Immagine Selezionata</h3>
+                <div>
+                    <label for="logo-size" class="block text-sm text-gray-400 mb-1">Dimensione</label>
+                    <input type="range" id="logo-size" min="10" max="500" value="150">
+                </div>
+                <div>
+                    <label for="logo-rotation" class="block text-sm text-gray-400 mb-1">Rotazione</label>
+                    <input type="range" id="logo-rotation" min="-180" max="180" value="0">
+                </div>
+                 <button id="delete-btn" class="btn w-full !bg-red-900/50 !text-red-300 hover:!bg-red-900/80">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                    </svg>
+                    <span>Elimina Immagine</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 4. Scarica Immagine -->
+        <div class="pt-6 border-t border-gray-700 mt-auto">
+            <button id="download-btn" class="btn btn-primary w-full bg-green-700 hover:bg-green-600">
+                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                </svg>
+                <span>Scarica Immagine Finale</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Area Canvas -->
+    <main class="flex-1 flex items-center justify-center p-4 lg:p-8">
+        <div id="canvas-container" class="relative w-full h-full max-w-[90vh] max-h-[90vh] aspect-square bg-gray-700 rounded-lg shadow-lg overflow-hidden border-2 border-gray-600">
+            <canvas id="mockup-canvas"></canvas>
+        </div>
+    </main>
+
+    <script>
+        const canvas = document.getElementById('mockup-canvas');
+        const canvasContainer = document.getElementById('canvas-container');
+        const ctx = canvas.getContext('2d');
+        const productPrompt = document.getElementById('product-prompt');
+        const generateBtn = document.getElementById('generate-btn');
+        const generateBtnText = document.getElementById('generate-btn-text');
+        const loader = document.getElementById('loader');
+        const logoUpload = document.getElementById('logo-upload');
+        const downloadBtn = document.getElementById('download-btn');
+        const logoControls = document.getElementById('logo-controls');
+        const logoSizeSlider = document.getElementById('logo-size');
+        const logoRotationSlider = document.getElementById('logo-rotation');
+        const deleteBtn = document.getElementById('delete-btn');
+
+        let productImg = new Image();
+        let overlays = [];
+        let selectedOverlayIndex = -1;
+
+        function setupCanvas() {
+            // This function adapts the canvas to the screen size.
+            // It is called on page load and whenever the window is resized.
+            const container = canvas.parentElement;
+            const size = Math.min(container.clientWidth, container.clientHeight);
+            canvas.width = size;
+            canvas.height = size;
+
+            // Redraw the canvas with all current elements, preserving your work.
+            draw();
+        }
+
+        function drawInitialPlaceholder() {
+             ctx.fillStyle = '#374151';
+             ctx.fillRect(0, 0, canvas.width, canvas.height);
+             ctx.fillStyle = '#9ca3af';
+             ctx.textAlign = 'center';
+             ctx.font = '16px Inter';
+             ctx.fillText("Descrivi un prodotto e clicca 'Genera'", canvas.width / 2, canvas.height / 2);
+        }
+
+        function draw() {
+            if (!ctx) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (productImg.src) {
+                ctx.drawImage(productImg, 0, 0, canvas.width, canvas.height);
+            } else {
+                drawInitialPlaceholder();
+            }
+
+            overlays.forEach((overlay, index) => {
+                ctx.save();
+                ctx.translate(overlay.x + overlay.width / 2, overlay.y + overlay.height / 2);
+                ctx.rotate(overlay.rotation * Math.PI / 180);
+                ctx.drawImage(overlay.img, -overlay.width / 2, -overlay.height / 2, overlay.width, overlay.height);
+
+                if (index === selectedOverlayIndex) {
+                    ctx.strokeStyle = 'rgba(165, 180, 252, 0.9)';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([6, 6]);
+                    ctx.strokeRect(-overlay.width / 2 - 5, -overlay.height / 2 - 5, overlay.width + 10, overlay.height + 10);
+                    ctx.setLineDash([]);
+                }
+                ctx.restore();
+            });
+        }
+
+        generateBtn.addEventListener('click', async () => {
+            const userPrompt = productPrompt.value.trim();
+            if (!userPrompt) return;
+
+            loader.classList.remove('hidden');
+            generateBtnText.classList.add('hidden');
+            generateBtn.disabled = true;
+
+            const apiKey = ""; // Chiave API ripristinata a vuota
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${apiKey}`;
+            const fullPrompt = `e-commerce product photography of '${userPrompt}', on a clean solid white background, hyper-realistic, studio lighting, high detail, 8k`;
+
+            const payload = {
+                instances: [{ prompt: fullPrompt }],
+                parameters: { "sampleCount": 1 }
+            };
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                 const result = await response.json();
+
+                if (result.error) {
+                    throw new Error(`API Error: ${result.error.message}`);
+                }
+
+                if (result.predictions && result.predictions[0].bytesBase64Encoded) {
+                    productImg.src = `data:image/png;base64,${result.predictions[0].bytesBase64Encoded}`;
+                    productImg.onload = draw;
+                } else {
+                    throw new Error("La risposta dell'API non conteneva un'immagine valida.");
+                }
+            } catch (error) {
+                console.error("Errore Dettagliato:", error);
+                alert(`Generazione fallita: ${error.message}`);
+                drawInitialPlaceholder();
+            } finally {
+                loader.classList.add('hidden');
+                generateBtnText.classList.remove('hidden');
+                generateBtn.disabled = false;
+            }
+        });
+
+        logoUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = () => {
+                        const aspectRatio = img.width / img.height;
+                        const newWidth = Math.min(150, canvas.width * 0.4);
+                        const newOverlay = {
+                            img,
+                            x: (canvas.width - newWidth) / 2,
+                            y: (canvas.height - (newWidth / aspectRatio)) / 2,
+                            width: newWidth,
+                            height: newWidth / aspectRatio,
+                            rotation: 0,
+                            isDragging: false, dragStartX: 0, dragStartY: 0
+                        };
+                        overlays.push(newOverlay);
+                        selectedOverlayIndex = overlays.length - 1;
+                        updateControls();
+                        draw();
+                    }
+                }
+                reader.readAsDataURL(file);
+                e.target.value = '';
+            }
+        });
+
+        function updateControls() {
+            if (selectedOverlayIndex !== -1) {
+                const selected = overlays[selectedOverlayIndex];
+                logoControls.classList.add('visible');
+                logoSizeSlider.value = selected.width;
+                logoRotationSlider.value = selected.rotation;
+            } else {
+                logoControls.classList.remove('visible');
+            }
+        }
+
+        logoSizeSlider.addEventListener('input', (e) => {
+            if (selectedOverlayIndex === -1) return;
+            const selected = overlays[selectedOverlayIndex];
+            const newSize = parseFloat(e.target.value);
+            const aspectRatio = selected.img.width / selected.img.height;
+            selected.width = newSize;
+            selected.height = newSize / aspectRatio;
+            draw();
+        });
+
+        logoRotationSlider.addEventListener('input', (e) => {
+            if (selectedOverlayIndex === -1) return;
+            overlays[selectedOverlayIndex].rotation = parseFloat(e.target.value);
+            draw();
+        });
+
+        deleteBtn.addEventListener('click', () => {
+            if (selectedOverlayIndex === -1) return;
+            overlays.splice(selectedOverlayIndex, 1);
+            selectedOverlayIndex = -1;
+            updateControls();
+            draw();
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            let clickedOnOverlay = false;
+
+            for (let i = overlays.length - 1; i >= 0; i--) {
+                const overlay = overlays[i];
+                if (mouseX >= overlay.x && mouseX <= overlay.x + overlay.width &&
+                    mouseY >= overlay.y && mouseY <= overlay.y + overlay.height) {
+                    selectedOverlayIndex = i;
+                    overlay.isDragging = true;
+                    overlay.dragStartX = mouseX - overlay.x;
+                    overlay.dragStartY = mouseY - overlay.y;
+                    clickedOnOverlay = true;
+                    updateControls();
+                    draw();
+                    break;
+                }
+            }
+            if (!clickedOnOverlay && selectedOverlayIndex !== -1) {
+                selectedOverlayIndex = -1;
+                updateControls();
+                draw();
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            let onDraggable = false;
+            for (const overlay of overlays) {
+                if (mouseX >= overlay.x && mouseX <= overlay.x + overlay.width &&
+                    mouseY >= overlay.y && mouseY <= overlay.y + overlay.height) {
+                    onDraggable = true;
+                    break;
+                }
+            }
+            canvas.className = onDraggable ? 'overlay-movable' : '';
+
+            if (selectedOverlayIndex !== -1 && overlays[selectedOverlayIndex].isDragging) {
+                canvas.classList.add('grabbing');
+                const selected = overlays[selectedOverlayIndex];
+                selected.x = mouseX - selected.dragStartX;
+                selected.y = mouseY - selected.dragStartY;
+                draw();
+            }
+        });
+
+        function stopDragging() {
+            if(selectedOverlayIndex !== -1 && overlays[selectedOverlayIndex]) {
+               overlays[selectedOverlayIndex].isDragging = false;
+            }
+            canvas.classList.remove('grabbing');
+        }
+
+        canvas.addEventListener('mouseup', stopDragging);
+        canvas.addEventListener('mouseleave', stopDragging);
+
+        downloadBtn.addEventListener('click', () => {
+            const previouslySelected = selectedOverlayIndex;
+            selectedOverlayIndex = -1;
+            draw();
+
+            const link = document.createElement('a');
+            link.download = 'prodotto-personalizzato-ai.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+
+            selectedOverlayIndex = previouslySelected;
+            draw();
+        });
+
+        window.addEventListener('load', setupCanvas);
+        window.addEventListener('resize', setupCanvas);
+    </script>
+</body>
+</html>
